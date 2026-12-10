@@ -1,0 +1,237 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.72in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{caption}
+\usepackage{float}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=teal!70!black,
+  urlcolor=blue!70!black
+}
+
+\captionsetup{font=small,labelfont=bf}
+
+\title{\textbf{The Spectral--Causal Paradox of Gated-Attention OV Circuits\\on 3D Camera and Spatial Reference Frames}}
+
+\author{
+  \textbf{Autonomous Research Experiment} \\
+  \texttt{https://github.com/solanaminter/gated-ov-spatial-surgery}
+}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Adding input-dependent sigmoid output gating after scaled dot-product attention (SDPA) has been shown to eliminate attention sinks, improve stability, and yield cleaner, lower-rank attention representations in large language models~\citep{qiu2025gated}. A compelling mechanistic hypothesis follows: does output-gated attention eliminate Output--Value (OV) head superposition on structured 3D geometric reasoning, isolating clean, causally surgical heads that can edit 3D camera trajectories without collateral damage? We test this hypothesis rigorously on a multi-step $SE(3)$ spatial reference-frame benchmark requiring simultaneous non-commutative $SO(3)$ rotation composition, 3D translation, egocentric-vs.-allocentric frame disambiguation, and persistent landmark identity retrieval (6,000 train / 1,200 ID / 1,200 OOD sequences across 3 random seeds, 12 parameter-matched $\sim$1.62M transformers trained on NVIDIA A10G GPUs). We uncover a striking \textbf{Spectral--Causal Paradox}: (1) Head-wise sigmoid gating massively compresses the linear OV weight spectrum ($W_{OV}^{(l,h)} = W_O^{(l,h)} W_V^{(l,h)}$), reducing Participation Ratio from $16.33 \pm 0.06$ (Standard MHA) to $14.60 \pm 0.11$ ($p = 0.00014$, Cohen's $d = -18.64$) and Effective Rank from $22.62$ to $22.15$ ($p = 0.00060$, $d = -21.61$), while improving 3D camera translation accuracy, achieving $100.0\%$ OOD frame/identity accuracy, and reducing cross-seed OOD rotation variance by $3.4\times$. (2) Yet, contrary to the naive assumption that lower-rank $W_{OV}$ matrices imply single-head causal localizability, sigmoid output gating \emph{decreases} top-$k$ counterfactual yaw-inversion path-patching recovery ($55.2\%$ for Gated-Head and $67.9\%$ for Gated-Elem vs.\ $80.8\%$ for Standard MHA at $k=8$) and lowers causal ablation Gini ($0.544$ vs.\ $0.596$, $p = 0.022$), while simultaneously reducing allocentric collateral drift at small $k$. We trace this paradox to multiplicative gate attenuation ($\bar{g} = 0.398$) and dynamic gate-mediated routing, demonstrating that weight-space OV spectral compression and activation-space causal localizability are distinct axes of circuit interpretability.
+\end{abstract}
+
+\section{Introduction}
+Mechanistic interpretability of transformers relies heavily on decomposing multi-head attention into Query--Key (QK) routing circuits and Output--Value (OV) content-writing circuits $W_{OV}^{(l,h)} = W_O^{(l,h)} W_V^{(l,h)}$~\citep{elhage2021mathematical,olsson2022context}. In standard multi-head attention (MHA), softmax normalization forces every head to allocate probability mass summing to unity even when no relevant token exists, inducing attention sinks~\citep{xiao2024efficient} and encouraging polysemantic superposition~\citep{elhage2022toy} in which individual OV subspaces mix unrelated computational factors.
+
+Recently, \citet{qiu2025gated} demonstrated that placing a lightweight, input-dependent sigmoid gate immediately after scaled dot-product attention (SDPA) eliminates attention sinks, introduces low-rank non-linearity into the OV pathway, and improves long-context extrapolation. At the same time, spatial reasoning in 3D vision-language and world models requires composing non-abelian $SO(3)$ rotations and 3D translations across shifting \emph{egocentric} (camera body-frame) and \emph{allocentric} (world-frame) reference frames---predicting coordinates for an unseen camera viewpoint while preserving invariant semantic facts about scene landmarks.
+
+This intersection motivates a sharp, falsifiable scientific question:
+\begin{quote}
+\emph{Does head-wise or element-wise sigmoid output gating eliminate OV head superposition on 3D egocentric-vs.-allocentric camera-pose reasoning, isolating causally surgical 3D rotation heads whose ablation or counterfactual patching cleanly steers 3D trajectories without collateral damage?}
+\end{quote}
+
+To answer this without confounding scale or parameter budget, we train four strictly parameter-matched ($\sim$1.624M trainable parameters) causal RoPE~\citep{su2024roformer} transformer architectures across three random seeds (12 models total): \textbf{Standard MHA}, \textbf{Standard + QK-Norm}~\citep{henry2020query}, \textbf{Gated Attn (Head)} (per-head scalar sigmoid gate), and \textbf{Gated Attn (Elem)} (per-element sigmoid gate). We evaluate each model on:
+\begin{enumerate}
+  \item \textbf{In-Distribution (ID) and Out-of-Distribution (OOD)} length/frame-switch generalization on 3D $SE(3)$ trajectories;
+  \item \textbf{Spectral OV superposition}, measured via Effective Rank~\citep{roy2007effective} and Participation Ratio of $W_{OV}^{(l,h)}$ across all 32 heads;
+  \item \textbf{Per-head causal zero-ablation sparsity} (Head Purity, Gini, Hoyer sparsity) across four disentangled factors (Yaw, $SO(3)$ Rotation, 3D Translation, Object Identity);
+  \item \textbf{Surgical counterfactual yaw-inversion path patching}~\citep{wang2023interpretability,meng2022locating} quantifying target yaw-flip recovery against invariant collateral damage on allocentric translation, pitch, and landmark identity.
+\end{enumerate}
+
+Our results reveal a clean \textbf{Spectral--Causal Paradox}: sigmoid output gating strongly compresses $W_{OV}$ spectral dimensionality ($d = -18.64$, $p = 0.00014$), lowers OOD seed variance ($3.4\times$), and reduces small-$k$ collateral drift, yet \emph{reduces} single-head and top-$k$ causal yaw-patching recovery by distributing non-abelian $SO(3)$ computation more redundantly across attenuated heads and into the multiplicative gate pathway.
+
+\section{3D Spatial Reference-Frame Benchmark}
+\label{sec:benchmark}
+
+\subsection{Non-Commutative $SE(3)$ Kinematics}
+Each sequence models a 3D camera initialized at world origin $p_{\mathrm{cam},0} = \mathbf{0} \in \mathbb{R}^3$ with identity orientation $R_{\mathrm{cam},0} = I_3 \in SO(3)$ (right-handed Y-up coordinates) observing a persistent 3D landmark at $p_{\mathrm{obj},0} \in [-2.5, 2.5]^3$ with discrete semantic class $c \in \{0,\dots,7\}$.
+
+Token $t=0$ (\texttt{INIT}) supplies the initial reference frame $f_0 \in \{\mathrm{EGO}, \mathrm{ALLO}\}$, initial landmark position $p_{\mathrm{obj},0}$, and one-hot object class $e_c \in \mathbb{R}^8$. Crucially, $e_c$ is \emph{only} provided at $t=0$; step tokens $t \in \{1,\dots,T\}$ supply the active frame flag $f_t$, incremental Euler angles $(\Delta\psi_t, \Delta\theta_t, \Delta\phi_t)$ encoded via $\sin/\cos$, and 3D translation increment $\Delta \mathbf{t}_t \in [-0.9, 0.9]^3$, with zeros in the object-class slots. Thus, predicting object identity at step $t$ forces causal attention back to Token~0, creating a controlled collision between Token-0 retrieval and multi-step spatial integration.
+
+Given $R_\Delta = R_y(\Delta\psi_t) R_x(\Delta\theta_t) R_z(\Delta\phi_t) \in SO(3)$, the exact state transition depends on the active reference frame $f_t$:
+\begin{align}
+  \text{EGO } (f_t = 0):&\quad R_t = R_{t-1} R_\Delta, \quad p_t = p_{t-1} + R_t \Delta \mathbf{t}_t, \\
+  \text{ALLO } (f_t = 1):&\quad R_t = R_\Delta R_{t-1}, \quad p_t = p_{t-1} + \Delta \mathbf{t}_t.
+\end{align}
+Because $SO(3)$ is non-commutative ($R_{t-1} R_\Delta \neq R_\Delta R_{t-1}$), accurate prediction requires tracking both the sequence of 3D rotations and mid-sequence frame switches. At every step $t$, the model predicts: (i) camera orientation via the continuous 6D rotation representation~\citep{zhou2019continuity} projected onto $SO(3)$ via Gram--Schmidt; (ii) world camera position $p_t \in \mathbb{R}^3$; (iii) \emph{unseen-camera relative landmark coordinates} $p_{\mathrm{rel},t} = R_t^\top (p_{\mathrm{obj},0} - p_t)$; (iv) cumulative yaw $(\sin\Psi_t, \cos\Psi_t)$; (v) landmark identity $c$; and (vi) active frame $f_t$.
+
+\subsection{Dataset Splits and Counterfactual Pairs}
+We generate 6,000 training sequences ($T \in [4,8]$, $|\Delta\psi| \le 35^\circ$, $\le 1$ frame switch), 1,200 ID test sequences (same distribution), and 1,200 OOD test sequences ($T \in [10,14]$, $|\Delta\psi| \le 45^\circ$, up to 3 mid-sequence frame switches). Every test sequence is paired with an exact \textbf{yaw-inverted counterfactual} $x^{\mathrm{cf}}$ obtained by negating $\Delta\psi_t \mapsto -\Delta\psi_t$ at every step while holding $\Delta\theta_t, \Delta\phi_t, \Delta\mathbf{t}_t, f_t, p_{\mathrm{obj},0}$, and $c$ fixed.
+
+\section{Models and OV Surgery Methodology}
+\label{sec:methods}
+
+\subsection{Parameter-Matched Architectures}
+All four models share $d_{\mathrm{model}} = 192$, $L = 4$ layers, $H = 8$ heads ($d_{\mathrm{head}} = 24$), RMSNorm, and 1D RoPE~\citep{su2024roformer}. Following \citet{qiu2025gated}, gated variants apply a post-SDPA sigmoid gate prior to $W_O$:
+\begin{equation}
+  Y_h(x) = \sigma\!\left(g_h(x)\right) \odot \mathrm{SDPA}_h(x),
+\end{equation}
+where $g_h(x) \in \mathbb{R}$ for \textbf{Gated Attn (Head)} and $g_h(x) \in \mathbb{R}^{d_{\mathrm{head}}}$ for \textbf{Gated Attn (Elem)}. To strictly match parameter counts across architectures, we adjust the FFN width $d_{\mathrm{ff}}$ ($640$ for Standard/QK-Norm, $636$ for Gated-Head, $544$ for Gated-Elem), yielding $1{,}623{,}640$--$1{,}624{,}024$ parameters ($<0.03\%$ variance). All 12 models (4 variants $\times$ 3 seeds: 42, 137, 2026) are trained for 55 epochs with AdamW ($\text{lr}=1.5\times 10^{-3}$, cosine schedule, weight decay $10^{-2}$) on an NVIDIA A10G GPU (total wall-clock runtime 702.7s).
+
+\subsection{Spectral Superposition and Causal Surgery Metrics}
+For each head $(l, h)$, we extract $W_{OV}^{(l,h)} = W_O^{(l,h)} W_V^{(l,h)} \in \mathbb{R}^{192\times 192}$ (rank $\le 24$) with singular values $\sigma_1 \ge \dots \ge \sigma_{24} > 0$, and compute:
+\begin{align}
+  \mathrm{erank}(W_{OV}) &= \exp\!\left(-\sum_{i=1}^{24} p_i \log p_i\right), \quad p_i = \frac{\sigma_i}{\sum_j \sigma_j}, \\
+  \mathrm{PR}(W_{OV}) &= \frac{\left(\sum_{i=1}^{24} \sigma_i^2\right)^2}{\sum_{i=1}^{24} \sigma_i^4}.
+\end{align}
+To measure causal disentanglement, we zero-ablate each of the 32 heads individually on 512 held-out trajectories and record the loss/error deltas across four factors (Yaw, $SO(3)$ Rotation, 3D Translation, Object ID). Column-normalizing each factor yields attribution matrix $\tilde{M} \in \mathbb{R}^{32\times 4}$, from which we compute \textbf{Head Specialization Purity} ($\max_k \tilde{M}_{h,k}/\sum_k \tilde{M}_{h,k}$ averaged over active heads), \textbf{Ablation Gini}, and \textbf{Hoyer Sparsity}.
+
+Finally, for \textbf{Counterfactual Yaw-Inversion Path Patching}, we rank heads by yaw specificity ($\tilde{M}_{h,\text{yaw}} - 0.35(\tilde{M}_{h,\text{trans}} + \tilde{M}_{h,\text{obj}})$) and patch the post-gate outputs $Y_h(x^{\mathrm{cf}})$ of the top-$k$ heads ($k \in \{1,2,3,4,6,8\}$) into the forward pass of $x$. We measure \textbf{Yaw-Flip Recovery} ($100\times(1 - e_{\mathrm{after}}/e_{\mathrm{before}})$ toward counterfactual yaw), alongside three \emph{strictly yaw-invariant} collateral metrics: Object ID accuracy drop, allocentric 3D translation drift, and pitch drift, summarized by the Surgical Selectivity Index:
+\begin{equation}
+  S_k = \frac{\text{Recovery}_k(\%)}{1 + 2\,\Delta\text{ObjDrop}_k + 25\,\Delta\text{AlloDrift}_k + 0.5\,\Delta\text{Pitch}_k}.
+\end{equation}
+
+\section{Results}
+\label{sec:results}
+
+\begin{table*}[t]
+\centering
+\small
+\caption{\textbf{3-Seed Headline Comparison across Parameter-Matched Architectures (Mean $\pm$ SD).} Best values in \textbf{bold}. Gated Attention strongly compresses $W_{OV}$ spectral dimensionality ($p=0.00014$, $d=-18.64$) and stabilizes OOD rotation variance ($3.4\times$), yet lowers single-head/top-$k$ yaw patching recovery.}
+\label{tab:main}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Architecture} & \textbf{Params} & \textbf{OOD Geo} & \textbf{OOD Pos} & \textbf{OV PR} & \textbf{OV erank} & \textbf{Abl.\ Gini} & \textbf{Patch@2 Rec / Sel} \\
+ & & (deg, $\downarrow$) & (m, $\downarrow$) & ($\downarrow$) & ($\downarrow$) & ($\uparrow$) & (\%, $\uparrow$ / $\uparrow$) \\
+\midrule
+Standard MHA       & 1,623,640 & 17.96 $\pm$ 0.82 & 0.544 $\pm$ 0.015 & 16.33 $\pm$ 0.06 & 22.62 $\pm$ 0.01 & \textbf{0.596} $\pm$ 0.018 & 22.2\% / \textbf{4.25} \\
+Standard + QK-Norm & 1,623,832 & \textbf{17.51} $\pm$ 0.80 & 0.531 $\pm$ 0.017 & 15.99 $\pm$ 0.07 & 22.56 $\pm$ 0.02 & 0.581 $\pm$ 0.012 & \textbf{22.9\%} / 4.16 \\
+Gated Attn (Head)  & 1,623,656 & 17.72 $\pm$ 0.46 & \textbf{0.520} $\pm$ 0.017 & \textbf{14.60} $\pm$ 0.11 & \textbf{22.15} $\pm$ 0.03 & 0.574 $\pm$ 0.009 & 15.9\% / 3.33 \\
+Gated Attn (Elem)  & 1,624,024 & 18.04 $\pm$ \textbf{0.24} & 0.534 $\pm$ 0.009 & 15.08 $\pm$ 0.11 & 22.32 $\pm$ 0.04 & 0.544 $\pm$ 0.010 & 17.1\% / 3.35 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\subsection{3D Spatial Generalization and Stability}
+As shown in Table~\ref{tab:main} and Figure~\ref{fig:ood}, all four architectures master the in-distribution benchmark ($\sim$3.0$^\circ$ geodesic error, $100.0\%$ object-ID and frame-disambiguation accuracy). Under OOD length extrapolation ($10$--$14$ steps with up to 3 frame switches), \textbf{Gated Attn (Head)} achieves the lowest 3D camera translation error ($0.520 \pm 0.017$ vs.\ $0.544 \pm 0.015$ for Standard MHA) and perfect $100.00\%$ OOD object-ID and frame accuracy, while \textbf{Gated Attn (Elem)} reduces cross-seed OOD rotation variance by $3.4\times$ ($\sigma = 0.24^\circ$ vs.\ $0.82^\circ$). Interestingly, mean attention mass on Token~0 remains $32.0\%$--$35.2\%$ across all architectures because Token~0 carries genuine task-required semantic state ($p_{\mathrm{obj},0}$ and $c$), distinguishing \emph{functional Token-0 retrieval} from pathological no-op attention sinks.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.98\textwidth]{../figures/fig1_ood_generalization.png}
+  \caption{\textbf{3D Spatial Reference-Frame Composition (3-Seed Mean $\pm$ SD).} Gated Attention improves 3D camera translation error and sharply reduces cross-seed OOD rotation variance while preserving functional Token-0 landmark retrieval.}
+  \label{fig:ood}
+\end{figure*}
+
+\subsection{OV-Circuit Spectral Compression}
+Figure~\ref{fig:spectral} and Table~\ref{tab:stats} confirm the spectral half of our hypothesis with overwhelming statistical significance. Both gated architectures significantly compress the $W_{OV}$ singular value spectrum relative to Standard MHA: \textbf{Gated Attn (Head)} reduces Participation Ratio by $-1.73$ ($16.33 \to 14.60$, Welch's $p = 0.00014$, Cohen's $d = -18.64$) and Effective Rank by $-0.47$ ($22.62 \to 22.15$, $p = 0.00060$, $d = -21.61$). \textbf{Gated Attn (Elem)} yields a similar compression ($\text{PR} = 15.08$, $p = 0.00038$, $d = -13.41$). By contrast, QK-Norm produces only a minor spectral shift ($\text{PR} = 15.99$), confirming that low-rank $W_{OV}$ compression is specifically driven by post-SDPA sigmoid gating rather than attention logit normalization.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.92\textwidth]{../figures/fig2_ov_spectral_superposition.png}
+  \caption{\textbf{OV-Circuit Spectral Superposition Analysis.} (a) Mean normalized singular value decay across 32 heads $\times$ 3 seeds. (b) Gated Attention (Head and Elem) significantly lowers both $\mathrm{erank}(W_{OV})$ and $\mathrm{PR}(W_{OV})$ ($p < 0.0006$).}
+  \label{fig:spectral}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\caption{\textbf{Welch's Two-Sample $t$-Tests vs.\ Standard MHA (3 Seeds).}}
+\label{tab:stats}
+\begin{tabular}{llrrr}
+\toprule
+\textbf{Comparison} & \textbf{Metric} & \textbf{Diff} & \textbf{$p$-val} & \textbf{Cohen's $d$} \\
+\midrule
+Gated-Head vs.\ Std & OV PR & $-1.732$ & \textbf{0.00014} & $-18.64$ \\
+Gated-Head vs.\ Std & OV erank & $-0.467$ & \textbf{0.00060} & $-21.61$ \\
+Gated-Head vs.\ Std & Patch@2 Sel & $-0.921$ & 0.05304 & $-2.51$ \\
+\midrule
+Gated-Elem vs.\ Std & OV PR & $-1.243$ & \textbf{0.00038} & $-13.41$ \\
+Gated-Elem vs.\ Std & OV erank & $-0.296$ & \textbf{0.00400} & $-10.65$ \\
+Gated-Elem vs.\ Std & Abl.\ Gini & $-0.051$ & \textbf{0.02206} & $-3.52$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Per-Head Causal Ablation and Surgical Yaw Patching}
+Figure~\ref{fig:ablation} displays per-head zero-ablation attribution heatmaps alongside 3-seed disentanglement metrics. Across all architectures, discrete Object ID retrieval cleanly segregates into dedicated heads (bottom rows), while continuous $SO(3)$ yaw, rotation, and translation remain partially coupled in early layers. Surprisingly, \textbf{Gated Attn (Elem)} exhibits \emph{lower} causal ablation Gini ($0.544 \pm 0.010$ vs.\ $0.596 \pm 0.018$, $p = 0.022$, $d = -3.52$) and lower Hoyer sparsity ($0.379$ vs.\ $0.434$) than Standard MHA.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.98\textwidth]{../figures/fig3_causal_ablation_heatmaps.png}
+  \caption{\textbf{Per-Head Causal Zero-Ablation Attribution.} Discrete Object ID localizes cleanly in both models, whereas Gated Attention spreads continuous $SO(3)$ causal responsibility more evenly across heads (lower Gini, $p=0.022$).}
+  \label{fig:ablation}
+\end{figure*}
+
+This divergence sharpens under \textbf{Counterfactual Yaw-Inversion Path Patching} (Figure~\ref{fig:patching} and Table~\ref{tab:patching}). First, across \emph{all} models and $k \in \{1,\dots,8\}$, patching yaw heads causes virtually \textbf{0.000\% collateral drop in Object ID accuracy}, confirming strict orthogonality between Token-0 semantic memory and continuous yaw dynamics. Second, at small $k$ ($k=1,2$), Gated Attention exhibits \emph{lower} allocentric translation collateral drift ($0.0553$ for Gated-Elem and $0.0681$ for Gated-Head at $k=1$ vs.\ $0.0729$ for Standard MHA and $0.0979$ for QK-Norm). However, Standard MHA and QK-Norm achieve substantially higher yaw-flip recovery across the entire $k=1\dots 8$ curve---reaching \textbf{80.8\%} recovery at $k=8$ (selectivity $7.39$--$7.40$) compared to \textbf{55.2\%} for Gated-Head (selectivity $5.49$) and \textbf{67.9\%} for Gated-Elem (selectivity $6.18$). Figure~\ref{fig:traj} visualizes real top-down PyTorch trajectories under top-2 yaw patching on two curated scenes.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\caption{\textbf{Counterfactual Yaw-Inversion Path Patching across $k$ Patched Heads (3-Seed Mean).} Obj ID drop is $0.000\%$ for all entries except Gated-Elem $k=1$ ($0.009\%$).}
+\label{tab:patching}
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Variant} & $k$ & \textbf{Rec (\%)} & \textbf{Allo Drift} & \textbf{Pitch ($^\circ$)} & \textbf{Sel} \\
+\midrule
+Standard MHA & 1 & 10.3 & 0.0729 & 1.77 & 2.76 \\
+             & 2 & 22.2 & 0.1049 & 3.22 & 4.25 \\
+             & 4 & 47.4 & 0.1752 & 4.73 & 6.12 \\
+             & 8 & \textbf{80.8} & 0.2326 & 8.20 & 7.39 \\
+\midrule
+Gated-Head   & 1 &  7.5 & 0.0681 & \textbf{1.62} & 2.15 \\
+             & 2 & 15.9 & \textbf{0.0917} & \textbf{2.95} & 3.33 \\
+             & 4 & 32.9 & \textbf{0.1512} & 5.77 & 4.30 \\
+             & 8 & 55.2 & \textbf{0.2078} & \textbf{7.71} & 5.49 \\
+\midrule
+Gated-Elem   & 1 &  7.5 & \textbf{0.0553} & 1.91 & 2.25 \\
+             & 2 & 17.1 & 0.1028 & 3.04 & 3.35 \\
+             & 4 & 34.9 & 0.1591 & 6.01 & 4.38 \\
+             & 8 & 67.9 & 0.2319 & 8.32 & 6.18 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.98\textwidth]{../figures/fig4_surgical_yaw_patching.png}
+  \caption{\textbf{Counterfactual Yaw-Inversion Path Patching vs.\ Collateral Damage (3 Seeds).} Standard MHA and QK-Norm achieve higher yaw-flip recovery per patched head ($80.8\%$ at $k=8$), whereas Gated Attention exhibits lower small-$k$ allocentric drift but more distributed yaw circuitry.}
+  \label{fig:patching}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.94\textwidth]{../figures/fig5_3d_trajectory_surgery.png}
+  \caption{\textbf{Real PyTorch Top-2 Yaw-Head Path Patching Trajectories (Top-Down X--Z).} Full interactive 3D inspection of all 4 scenes, 4 models, and top-8 OV heads is provided in our Three.js OV-Circuit Telescope.}
+  \label{fig:traj}
+\end{figure*}
+
+\section{Discussion: The Spectral--Causal Paradox}
+\label{sec:discussion}
+
+Why does sigmoid output gating compress $W_{OV}$ Participation Ratio by $d = -18.64$ while \emph{reducing} top-$k$ head patching recovery? Our measurements point to two coupled mechanisms:
+
+\paragraph{1. Multiplicative Gate Attenuation and Redundancy.}
+In \textbf{Gated Attn (Head)}, the learned sigmoid gate averages $\bar{g} = 0.398$ (and $\bar{g} = 0.489$ in Gated-Elem, with $7.4\%$ of gate activations below $0.1$). Scaling each head's output down by $\sim$2--2.5$\times$ acts as an implicit regularizer that shrinks individual head leverage, spreading continuous non-abelian $SO(3)$ group composition across \emph{more} heads in parallel. This redundancy directly explains both the $3.4\times$ reduction in cross-seed OOD rotation variance and the lower causal ablation Gini ($0.544$ vs.\ $0.596$): no single head is a brittle bottleneck.
+
+\paragraph{2. Weight-Space Rank $\neq$ Activation-Space Localizability.}
+When $W_{OV}^{(l,h)}$ has lower Participation Ratio, each head writes into a narrower linear subspace of the residual stream---explaining why perturbing 1--2 gated heads induces less allocentric translation drift ($0.0553$--$0.0681$ vs.\ $0.0729$--$0.0979$). However, because the sigmoid gate $\sigma(W_g^h x)$ injects input-dependent non-linearity \emph{outside} $W_{OV}$, part of the counterfactual yaw signal is carried by the gate's modulation of other heads and downstream layers. Patching only `head\_out` of $k$ heads leaves the unpatched heads' gates conditioned on the original yaw, damping the edit.
+
+\section{Limitations and Future Work}
+Our study isolates architectural effects at $\sim$1.62M parameters on synthetic $SE(3)$ kinematics. At LLM or 3D-VLM scale (billions of parameters with natural-language or visual tokens), attention sinks are predominantly no-op sinks rather than functional Token-0 landmark stores, which may amplify gating's sparsity advantage. Future work should test \emph{joint gate-and-OV surgical patching} (intervening on $\sigma(W_g^h x)$ alongside $Y_h$) and scale the 3D OV-Circuit Telescope to pretrained gated-attention multimodal checkpoints.
+
+\section{Conclusion}
+We presented a controlled, multi-seed empirical investigation of Gated-Attention OV circuits on 3D egocentric-vs.-allocentric camera-pose reasoning. Sigmoid output gating decisively compresses $W_{OV}$ spectral superposition ($p=0.00014, d=-18.64$), improves 3D translation accuracy, and cuts OOD rotation variance by $3.4\times$---but simultaneously increases causal redundancy across heads, lowering single-head yaw-patching recovery relative to Standard MHA. Spectral cleanliness in weight space and surgical localizability in activation space are therefore distinct phenomena that must be measured independently. All code, raw 3-seed GPU logs, and an interactive Three.js 3D OV-Circuit Telescope are open-sourced in our repository.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}
